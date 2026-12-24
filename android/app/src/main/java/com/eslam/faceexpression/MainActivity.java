@@ -24,6 +24,8 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import androidx.webkit.WebViewAssetLoader;
+
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -36,7 +38,7 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingPermission;
     private static final int REQ_FILE = 10;
     private static final int REQ_CAMERA = 11;
-    private static final String VERSION = "2.4.0";
+    private static final String VERSION = "2.5.0";
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -54,7 +56,15 @@ public class MainActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
-        web.setWebViewClient(new WebViewClient());
+        final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .build();
+        web.setWebViewClient(new WebViewClient() {
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(
+                    WebView view, android.webkit.WebResourceRequest request) {
+                return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
+        });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest request) {
                 runOnUiThread(() -> {
@@ -86,7 +96,7 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
             }
         });
-        web.loadUrl("file:///android_asset/index.html");
+        web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
         checkUpdate();
     }
 

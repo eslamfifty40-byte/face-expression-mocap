@@ -18,19 +18,20 @@ jobs:
         run: |
           mkdir -p android/app/src/main/assets
           cp index.html android/app/src/main/assets/
-          cp head.glb.part* android/app/src/main/assets/
+          cp head.glb android/app/src/main/assets/
+          cp -r lib android/app/src/main/assets/
       - name: Build APK
         working-directory: android
         run: gradle assembleRelease --no-daemon
       - name: Name APK after the program
-        run: cp android/app/build/outputs/apk/release/app-release.apk "Face-Expression-Mocap.apk"
+        run: cp android/app/build/outputs/apk/release/app-release.apk "Face-Expression-Mocap-${GITHUB_REF_NAME#v}.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: face-expression-apk
-          path: "Face-Expression-Mocap.apk"
+          path: "Face-Expression-Mocap-*.apk"
       - name: Publish to Releases
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: "Face-Expression-Mocap.apk"
+          files: "Face-Expression-Mocap-${GITHUB_REF_NAME#v}.apk"
           name: "محرّك تعبيرات الوجه ${{ github.ref_name }}"
