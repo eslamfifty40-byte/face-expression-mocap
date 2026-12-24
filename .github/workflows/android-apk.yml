@@ -1,0 +1,36 @@
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Bundle web program into app assets
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp index.html android/app/src/main/assets/
+          cp head.glb.part* android/app/src/main/assets/
+      - name: Build APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon
+      - name: Name APK after the program
+        run: cp android/app/build/outputs/apk/release/app-release.apk "محرّك-تعبيرات-الوجه.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: face-expression-apk
+          path: "محرّك-تعبيرات-الوجه.apk"
+      - name: Publish to Releases
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: "محرّك-تعبيرات-الوجه.apk"
+          name: "محرّك تعبيرات الوجه ${{ github.ref_name }}"

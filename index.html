@@ -21,7 +21,7 @@
   .panel{position:relative;aspect-ratio:4/3;background:#000;overflow:hidden}
   .panel+.panel{border-top:3px solid var(--accent)}
   .panel video,.panel canvas.gl{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-  #bottomPanel{touch-action:none;cursor:grab}
+  #bottomPanel,#bottomPanel canvas{touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
   #bottomPanel:active{cursor:grabbing}
   .draghint{position:absolute;bottom:8px;inset-inline-start:50%;transform:translateX(50%);background:rgba(0,0,0,.65);color:#fff;padding:2px 14px;border-radius:999px;font-size:.85rem;font-weight:700;z-index:3;pointer-events:none;white-space:nowrap}
   .panel video.mirror{transform:scaleX(-1)}
@@ -29,7 +29,7 @@
   #photoCanvas{position:absolute;inset:0;width:100%;height:100%;display:none;background:#000}
   body.photo-on #photoCanvas{display:block}
   body.photo-on #video{display:none;inset:auto;bottom:8px;inset-inline-end:8px;width:27%;height:auto;aspect-ratio:3/4;object-fit:cover;border-radius:12px;border:2px solid var(--accent);z-index:4;background:#000}
-  .tag{position:absolute;top:8px;inset-inline-start:8px;background:rgba(0,0,0,.65);color:#fff;padding:2px 12px;border-radius:999px;font-size:.85rem;font-weight:700;z-index:3}
+  .tag{pointer-events:none;position:absolute;top:8px;inset-inline-start:8px;background:rgba(0,0,0,.65);color:#fff;padding:2px 12px;border-radius:999px;font-size:.85rem;font-weight:700;z-index:3}
   .placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);padding:20px;font-size:1rem;z-index:2;pointer-events:none}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
   button,.filebtn{appearance:none;border:0;border-radius:14px;padding:14px 10px;font-size:1rem;font-weight:800;font-family:inherit;cursor:pointer;text-align:center;background:var(--card2);color:var(--text);border:1px solid #33457e;min-height:54px;display:flex;align-items:center;justify-content:center;gap:6px}
@@ -68,7 +68,7 @@
 <main>
   <header>
     <h1>✦ محرّك تعبيرات الوجه ✦</h1>
-    <div class="ver">الإصدار 2.3.0 — مجاني بالكامل</div>
+    <div class="ver">الإصدار 2.4.0 — مجاني بالكامل</div>
     <p class="sub">ارفع صورتك فيتحدد وشك بس ويظهر فوق، واسحب الرأس اللي تحت بإيدك أو شغّل الكاميرا، والوش الأصلي فوق هيتحرك معاه في نفس اللحظة.</p>
   </header>
 
@@ -165,7 +165,7 @@ let headReady = false;
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const headParts = Array.from({length:64},(_,i)=>"head.glb.part"+(i+1));
-Promise.all(headParts.map(p=>fetch(p+"?v=2.3.0").then(r=>{ if(!r.ok) throw new Error(p); return r.arrayBuffer(); })))
+Promise.all(headParts.map(p=>fetch(p+"?v=2.4.0").then(r=>{ if(!r.ok) throw new Error(p); return r.arrayBuffer(); })))
 .then(parts=>{
   const total = parts.reduce((a,b)=>a+b.byteLength,0);
   const buf = new Uint8Array(total); let off=0;
@@ -301,7 +301,7 @@ const PHOTO_POINTS = [
   // cheeks / jaw fill
   50,280,205,425,187,411,123,352,147,376,227,447,137,366,215,435,116,345
 ];
-let photoImg = null;          // downscaled canvas of the uploaded photo
+let photoImg = null; let photoEllipse = null; let photoAdj = [];          // downscaled canvas of the uploaded photo
 let photoBase = null;         // [{idx,x,y}] in photo px
 let photoTris = [];           // Delaunay triangles over base+frame points
 let photoDisp = [];           // current smoothed displacement per point
@@ -371,7 +371,9 @@ function warpTriangle(ctx, img, s, d){
   const E=((x1-x0)*(v2-v0)-(x2-x0)*(v1-v0))/det;
   const F=v0-D*x0-E*y0;
   // expand destination slightly to hide seams between triangles
-  const cx=(u0+u1+u2)/3, cy=(v0+v1+v2)/3, ex=1.6;
+  const cx=(u0+u1+u2)/3, cy=(v0+v1+v2)/3;
+  const far=Math.max(12,Math.hypot(u0-cx,v0-cy),Math.hypot(u1-cx,v1-cy),Math.hypot(u2-cx,v2-cy));
+  const ex=1+3.5/far; // ~3.5px seam overlap only, no strips
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(cx+(u0-cx)*ex,cy+(v0-cy)*ex);
@@ -401,8 +403,8 @@ async function applyPhoto(file){
   const faceCx=(lm[234].x+lm[454].x)/2*iw, faceCy=(lm[10].y+lm[152].y)/2*ih;
   const faceW=Math.hypot((lm[454].x-lm[234].x)*iw,(lm[454].y-lm[234].y)*ih);
   const faceH=Math.hypot((lm[152].x-lm[10].x)*iw,(lm[152].y-lm[10].y)*ih);
-  // face ONLY: tight crop around the face oval, minimal background
-  const cropW=Math.min(iw, faceW*1.42), cropH=Math.min(ih, faceH*1.30);
+  // face ONLY: tight crop around the face oval bbox, minimal background
+  const cropW=Math.min(iw, faceW*1.10), cropH=Math.min(ih, faceH*1.14);
   const cropX=Math.max(0,Math.min(iw-cropW, faceCx-cropW/2));
   const cropY=Math.max(0,Math.min(ih-cropH, faceCy-cropH/2));
   const maxSide=720, sc=Math.min(1, maxSide/Math.max(cropW,cropH));
@@ -410,12 +412,16 @@ async function applyPhoto(file){
   photoImg=document.createElement("canvas"); photoImg.width=W; photoImg.height=H;
   photoImg.getContext("2d").drawImage(img,cropX,cropY,cropW,cropH,0,0,W,H);
   photoBase=PHOTO_POINTS.map(idx=>({idx, x:(lm[idx].x*iw-cropX)*sc, y:(lm[idx].y*ih-cropY)*sc}));
+  photoEllipse={cx:(faceCx-cropX)*sc, cy:(faceCy-faceH*0.05-cropY)*sc,
+                rx:faceW*0.60*sc, ry:faceH*0.66*sc};
   // fixed frame points so the background stays put and nothing tears
   const m=0.04;
   const frame=[[-m,-m],[.5,-m],[1+m,-m],[1+m,.5],[1+m,1+m],[.5,1+m],[-m,1+m],[-m,.5]]
     .map(([fx,fy])=>({idx:-1,x:fx*W,y:fy*H}));
   photoBase=photoBase.concat(frame);
   photoTris=delaunay(photoBase.map(p=>[p.x,p.y]));
+  photoAdj=photoBase.map(()=>new Set());
+  for (const t of photoTris) for (const a of t) for (const b of t) if(a!==b) photoAdj[a].add(b);
   photoDisp=photoBase.map(()=>[0,0]);
   photoDispTarget=photoBase.map(()=>[0,0]);
   document.body.classList.add("photo-on");
@@ -432,7 +438,7 @@ function photoFaceSize(){
 }
 function updatePhotoTarget(){
   if (!photoBase) return;
-  const amp=($("sensitivity").value/100)*0.95;
+  const amp=($("sensitivity").value/100)*0.62; // gentle: no brow strips
   if (demoOn || touchActive){
     // synthetic expression from the demo/touch morphs
     const H=photoFaceSize()*1.35;
@@ -449,15 +455,15 @@ function updatePhotoTarget(){
     const cornerL=new Set([61,78,146,91]), cornerR=new Set([291,308,375,321]);
     photoDispTarget=photoBase.map(p=>{
       let dx=0, dy=0;
-      if (p.idx>=0 && p.y>noseY) dy+=jaw*H*0.15*Math.min(1,(p.y-noseY)/(H*0.45));
-      if (browSet.has(p.idx)) dy+=(browDown*0.55-browUp)*H*0.055;
-      if (upperLid.has(p.idx)) dy+=((p.x<photoImg.width/2?blinkL:blinkR)-wide*0.7)*H*0.045;
+      if (p.idx>=0 && p.y>noseY) dy+=jaw*H*0.17*Math.min(1,(p.y-noseY)/(H*0.45));
+      if (browSet.has(p.idx)) dy+=(browDown*0.5-browUp)*H*0.042;
+      if (upperLid.has(p.idx)) dy+=((p.x<photoImg.width/2?blinkL:blinkR)-wide*0.7)*H*0.034;
       if (cornerL.has(p.idx)){ dy+=(frown-smile)*H*0.05; dx-=smile*H*0.03; }
       if (cornerR.has(p.idx)){ dy+=(frown-smile)*H*0.05; dx+=smile*H*0.03; }
       if ([98,97,64,327,326,294].includes(p.idx)) dy-=sneer*H*0.03;
-      return [dx*amp,dy*amp];
+      return [dx*amp*1.35,dy*amp*1.35];
     });
-    return;
+    smoothPhotoTarget(); return;
   }
   if (!liveLm || !neutralLive){ photoDispTarget=photoBase.map(()=>[0,0]); return; }
   const liveW=Math.max(0.05,Math.hypot(liveLm[454].x-liveLm[234].x,liveLm[454].y-liveLm[234].y));
@@ -468,6 +474,19 @@ function updatePhotoTarget(){
     const d=liveLm[p.idx], n=neutralLive[p.idx];
     return [(d.x-n.x)*scale*flip,(d.y-n.y)*scale];
   });
+  smoothPhotoTarget();
+}
+function smoothPhotoTarget(){
+  // neighbour-average smoothing so no single landmark tears a strip
+  for (let pass=0;pass<2;pass++){
+    const src=photoDispTarget;
+    photoDispTarget=src.map((d,i)=>{
+      const nb=[...photoAdj[i]]; if(!nb.length) return d;
+      let ax=0,ay=0; for(const j of nb){ax+=src[j][0];ay+=src[j][1];}
+      ax/=nb.length; ay/=nb.length;
+      return [d[0]*0.55+ax*0.45, d[1]*0.55+ay*0.45];
+    });
+  }
 }
 function drawPhoto(){
   if (!photoImg || !photoBase) return;
@@ -484,10 +503,17 @@ function drawPhoto(){
   pctx.save();
   // gentle head-pose follow so the whole photo feels alive
   const cx=photoCanvas.width/2, cy=photoCanvas.height/2;
-  pctx.translate(cx+pose.yaw*photoCanvas.width*0.05, cy+pose.pitch*photoCanvas.height*0.05);
-  pctx.rotate(pose.roll*0.55);
+  pctx.translate(cx+pose.yaw*photoCanvas.width*0.15, cy+pose.pitch*photoCanvas.height*0.13);
+  pctx.rotate(pose.roll*1.05);
+  const zoom=1+(cur.jawOpen||0)*0.05; pctx.scale(zoom,zoom);
   pctx.translate(-cx,-cy);
   const dst=photoBase.map((p,i)=>[ox+(p.x+photoDisp[i][0])*s, oy+(p.y+photoDisp[i][1])*s]);
+  if (photoEllipse){ // face ONLY: mask out background/shoulders
+    pctx.beginPath();
+    pctx.ellipse(ox+photoEllipse.cx*s, oy+photoEllipse.cy*s,
+                 photoEllipse.rx*s, photoEllipse.ry*s, 0, 0, Math.PI*2);
+    pctx.clip();
+  }
   const src=photoBase.map(p=>[p.x,p.y]);
   // warpTriangle maps photo px -> canvas px; scale handled inside transform
   for (const t of photoTris)
@@ -523,12 +549,14 @@ function applyTouch(){
   setMorph("eyeWideLeft", touchExpr.brow*0.7); setMorph("eyeWideRight", touchExpr.brow*0.7);
 }
 bottomPanel.addEventListener("pointerdown", e=>{
+  e.preventDefault();
   touchActive=true; touchStart={x:e.clientX,y:e.clientY};
-  bottomPanel.setPointerCapture?.(e.pointerId);
+  try{ e.target.setPointerCapture?.(e.pointerId); }catch{}
   setStatus("بتحرك الرأس بإيدك 👆 وشك الأصلي فوق بيتحرك معاه.", "ok");
 });
-bottomPanel.addEventListener("pointermove", e=>{
+addEventListener("pointermove", e=>{
   if (!touchActive || !touchStart) return;
+  e.preventDefault();
   const r=bottomPanel.getBoundingClientRect();
   const dx=(e.clientX-touchStart.x)/r.width, dy=(e.clientY-touchStart.y)/r.height;
   touchPose.yaw=THREE.MathUtils.clamp(dx*1.6,-0.85,0.85);
@@ -543,8 +571,8 @@ const endTouch=()=>{
   touchPose={yaw:0,pitch:0}; touchExpr={jaw:0,smile:0,brow:0};
   if (!demoOn && sourceMode==="none"){ for (const n of morphNames) target[n]=0; poseTarget={yaw:0,pitch:0,roll:0}; }
 };
-bottomPanel.addEventListener("pointerup", endTouch);
-bottomPanel.addEventListener("pointercancel", endTouch);
+addEventListener("pointerup", endTouch);
+addEventListener("pointercancel", endTouch);
 
 /* ---------- Sources: video file / camera / demo ---------- */
 let sourceMode = "none", lastVideoTime = -1, demoOn = false, demoStart = 0;
@@ -646,17 +674,17 @@ function loop(now){
     }catch(err){ console.warn(err); }
   }
   if (touchActive) applyTouch();
+  applyMorphs();
+  for (const p of ["yaw","pitch","roll"]) pose[p] += (poseTarget[p]-pose[p])*0.45;
+  headGroup.rotation.set(pose.pitch, pose.yaw, pose.roll);
   if (photoBase){
     updatePhotoTarget();
     for (let i=0;i<photoDisp.length;i++){
-      photoDisp[i][0]+=(photoDispTarget[i][0]-photoDisp[i][0])*0.5;
-      photoDisp[i][1]+=(photoDispTarget[i][1]-photoDisp[i][1])*0.5;
+      photoDisp[i][0]+=(photoDispTarget[i][0]-photoDisp[i][0])*0.45;
+      photoDisp[i][1]+=(photoDispTarget[i][1]-photoDisp[i][1])*0.45;
     }
     drawPhoto();
   }
-  applyMorphs();
-  for (const p of ["yaw","pitch","roll"]) pose[p] += (poseTarget[p]-pose[p])*0.35;
-  headGroup.rotation.set(pose.pitch, pose.yaw, pose.roll);
   renderer.render(scene, camera);
   for (const [keyName] of BAR_DEFS) barFills[keyName].style.width = Math.round(clamp01(cur[keyName]||0)*100)+"%";
   if (recording) drawComposite();
@@ -720,7 +748,7 @@ window.__faceApp = { get headReady(){return headReady;}, get landmarkerReady(){r
   startDemo:()=>{ if(!demoOn) $("demoBtn").click(); },
   setExpression:(o)=>{ for(const [k,v] of Object.entries(o)) setMorph(k,v); },
   applyPhoto:(f)=>applyPhoto(f), get photoApplied(){return !!photoImg;},
-  get photoTris(){return photoTris.length;}, get touchActive(){return touchActive;}, get pose(){return pose;} };
+  get photoTris(){return photoTris.length;}, get touchActive(){return touchActive;}, get pose(){return pose;}, get photoDisp(){return photoDisp;}, get photoEllipse(){return photoEllipse;} };
 </script>
 </body>
 </html>
