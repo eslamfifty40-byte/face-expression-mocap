@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingPermission;
     private static final int REQ_FILE = 10;
     private static final int REQ_CAMERA = 11;
-    private static final String VERSION = "2.5.0";
+    private static final String VERSION = "2.5.1";
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
