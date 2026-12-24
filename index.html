@@ -21,6 +21,9 @@
   .panel{position:relative;aspect-ratio:4/3;background:#000;overflow:hidden}
   .panel+.panel{border-top:3px solid var(--accent)}
   .panel video,.panel canvas.gl{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+  #bottomPanel{touch-action:none;cursor:grab}
+  #bottomPanel:active{cursor:grabbing}
+  .draghint{position:absolute;bottom:8px;inset-inline-start:50%;transform:translateX(50%);background:rgba(0,0,0,.65);color:#fff;padding:2px 14px;border-radius:999px;font-size:.85rem;font-weight:700;z-index:3;pointer-events:none;white-space:nowrap}
   .panel video.mirror{transform:scaleX(-1)}
   body.photo-on.source-on #video{display:block}
   #photoCanvas{position:absolute;inset:0;width:100%;height:100%;display:none;background:#000}
@@ -65,8 +68,8 @@
 <main>
   <header>
     <h1>✦ محرّك تعبيرات الوجه ✦</h1>
-    <div class="ver">الإصدار 2.2.0 — مجاني بالكامل</div>
-    <p class="sub">ارفع صورتك فتظهر فوق وتتحرك بتعبيراتك، والرأس ثلاثي الأبعاد تحت بيقلّد نفس التعبيرات في نفس اللحظة.</p>
+    <div class="ver">الإصدار 2.3.0 — مجاني بالكامل</div>
+    <p class="sub">ارفع صورتك فيتحدد وشك بس ويظهر فوق، واسحب الرأس اللي تحت بإيدك أو شغّل الكاميرا، والوش الأصلي فوق هيتحرك معاه في نفس اللحظة.</p>
   </header>
 
   <section class="stage" aria-label="شاشة مقسومة">
@@ -77,7 +80,7 @@
       <div class="placeholder" id="videoPlaceholder">ارفع صورتك وشغّل الكاميرا<br>أو ارفع فيديو تعبيرات وجه</div>
     </div>
     <div class="panel" id="bottomPanel">
-      <span class="tag">الرأس المتحرك</span>
+      <span class="tag">الرأس المتحرك</span><span class="draghint">👆 اسحب الرأس بإيدك</span>
       <div class="placeholder" id="headPlaceholder">جاري تحميل الرأس ثلاثي الأبعاد…</div>
     </div>
   </section>
@@ -108,9 +111,10 @@
 
   <section class="card note">
     <h2 style="color:var(--text)">إزاي تستخدمه؟</h2>
-    <p>1) ارفع صورة وش واضحة من قدام، هتظهر في الخانة اللي فوق.<br>
-    2) شغّل الكاميرا أو ارفع فيديو وانت بتعمل تعبيرات: صورتك فوق هتتحرك معاك، والرأس اللي تحت هيقلّد نفس التعبيرات في نفس اللحظة.<br>
-    3) بص للكاميرا بوجه هادئ واضغط «معايرة» مرة واحدة، وبعدين سجّل وصدّر الفيديو.</p>
+    <p>1) ارفع صورة وش واضحة من قدام، هيتحدد وشك بس ويظهر في الخانة اللي فوق.<br>
+    2) اسحب الرأس اللي تحت بإيدك يمين وشمال وفوق وتحت، هيتحرك ويعمل تعبيرات ووشك الأصلي فوق هيتحرك معاه.<br>
+    3) أو شغّل الكاميرا أو ارفع فيديو وانت بتعمل تعبيرات: صورتك فوق هتتحرك معاك، والرأس اللي تحت هيقلّد نفس التعبيرات في نفس اللحظة.<br>
+    4) بص للكاميرا بوجه هادئ واضغط «معايرة» مرة واحدة، وبعدين سجّل وصدّر الفيديو.</p>
     <p><b>بصراحة:</b> الصورة بتتحرك بتشويه ملامحها نفسها، فهي صورتك الأصلية، لكن التعبيرات القوية جدًا ممكن تبان مشدودة شوية. كل المعالجة على موبايلك، الصورة والفيديو مش بيتبعتوا لأي خادم.</p>
   </section>
   <p class="credit">الرأس: Sample head by <a href="https://faceninja.net/" target="_blank" rel="noopener">FaceNinja</a> (faceninja.net)، CC BY 4.0</p>
@@ -161,7 +165,7 @@ let headReady = false;
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const headParts = Array.from({length:64},(_,i)=>"head.glb.part"+(i+1));
-Promise.all(headParts.map(p=>fetch(p+"?v=2.2.0").then(r=>{ if(!r.ok) throw new Error(p); return r.arrayBuffer(); })))
+Promise.all(headParts.map(p=>fetch(p+"?v=2.3.0").then(r=>{ if(!r.ok) throw new Error(p); return r.arrayBuffer(); })))
 .then(parts=>{
   const total = parts.reduce((a,b)=>a+b.byteLength,0);
   const buf = new Uint8Array(total); let off=0;
@@ -396,7 +400,9 @@ async function applyPhoto(file){
   const iw=img.naturalWidth, ih=img.naturalHeight;
   const faceCx=(lm[234].x+lm[454].x)/2*iw, faceCy=(lm[10].y+lm[152].y)/2*ih;
   const faceW=Math.hypot((lm[454].x-lm[234].x)*iw,(lm[454].y-lm[234].y)*ih);
-  const cropW=Math.min(iw, faceW*2.5), cropH=Math.min(ih, cropW*0.78);
+  const faceH=Math.hypot((lm[152].x-lm[10].x)*iw,(lm[152].y-lm[10].y)*ih);
+  // face ONLY: tight crop around the face oval, minimal background
+  const cropW=Math.min(iw, faceW*1.42), cropH=Math.min(ih, faceH*1.30);
   const cropX=Math.max(0,Math.min(iw-cropW, faceCx-cropW/2));
   const cropY=Math.max(0,Math.min(ih-cropH, faceCy-cropH/2));
   const maxSide=720, sc=Math.min(1, maxSide/Math.max(cropW,cropH));
@@ -417,7 +423,7 @@ async function applyPhoto(file){
   $("videoPlaceholder").style.display="none";
   $("resetFaceBtn").disabled=false;
   drawPhoto();
-  setStatus("صورتك فوق ✅ شغّل الكاميرا أو ارفع فيديو، صورتك هتتحرك معاك والرأس تحت هيقلّدك في نفس اللحظة.", "ok");
+  setStatus("وشك بس فوق ✅ شغّل الكاميرا أو ارفع فيديو، صورتك هتتحرك معاك والرأس تحت هيقلّدك في نفس اللحظة.", "ok");
 }
 
 function photoFaceSize(){
@@ -427,8 +433,8 @@ function photoFaceSize(){
 function updatePhotoTarget(){
   if (!photoBase) return;
   const amp=($("sensitivity").value/100)*0.95;
-  if (demoOn){
-    // synthetic expression from the demo morphs
+  if (demoOn || touchActive){
+    // synthetic expression from the demo/touch morphs
     const H=photoFaceSize()*1.35;
     const jaw=cur.jawOpen||0, smile=Math.max(cur.mouthSmileLeft||0,cur.mouthSmileRight||0);
     const frown=Math.max(cur.mouthFrownLeft||0,cur.mouthFrownRight||0);
@@ -472,7 +478,7 @@ function drawPhoto(){
     photoCanvas.width=Math.round(cw*dpr); photoCanvas.height=Math.round(ch*dpr);
   }
   const W=photoImg.width,H=photoImg.height;
-  const s=Math.max(photoCanvas.width/W,photoCanvas.height/H);
+  const s=Math.min(photoCanvas.width/W,photoCanvas.height/H);
   const ox=(photoCanvas.width-W*s)/2, oy=(photoCanvas.height-H*s)/2;
   pctx.fillStyle="#000"; pctx.fillRect(0,0,photoCanvas.width,photoCanvas.height);
   pctx.save();
@@ -501,6 +507,44 @@ $("resetFaceBtn").addEventListener("click", ()=>{
   if (sourceMode==="none") $("videoPlaceholder").style.display="flex";
   setStatus("شلت الصورة. ارفع صورة تانية أو شغّل الكاميرا.", "ok");
 });
+
+
+/* ---------- Touch: drag the 3D head with your finger ---------- */
+// Dragging on the bottom panel rotates/tilts the head and drives its
+// expressions; the original photo on top moves with the same motion.
+let touchActive=false, touchStart=null, touchPose={yaw:0,pitch:0}, touchExpr={jaw:0,smile:0,brow:0};
+function applyTouch(){
+  poseTarget={ yaw:touchPose.yaw, pitch:touchPose.pitch, roll:touchPose.yaw*0.25 };
+  for (const n of morphNames) if (!demoOn && sourceMode==="none") target[n]=0;
+  setMorph("jawOpen", touchExpr.jaw);
+  setMorph("mouthSmileLeft", touchExpr.smile); setMorph("mouthSmileRight", touchExpr.smile);
+  setMorph("browInnerUp", touchExpr.brow);
+  setMorph("browOuterUpLeft", touchExpr.brow*0.8); setMorph("browOuterUpRight", touchExpr.brow*0.8);
+  setMorph("eyeWideLeft", touchExpr.brow*0.7); setMorph("eyeWideRight", touchExpr.brow*0.7);
+}
+bottomPanel.addEventListener("pointerdown", e=>{
+  touchActive=true; touchStart={x:e.clientX,y:e.clientY};
+  bottomPanel.setPointerCapture?.(e.pointerId);
+  setStatus("بتحرك الرأس بإيدك 👆 وشك الأصلي فوق بيتحرك معاه.", "ok");
+});
+bottomPanel.addEventListener("pointermove", e=>{
+  if (!touchActive || !touchStart) return;
+  const r=bottomPanel.getBoundingClientRect();
+  const dx=(e.clientX-touchStart.x)/r.width, dy=(e.clientY-touchStart.y)/r.height;
+  touchPose.yaw=THREE.MathUtils.clamp(dx*1.6,-0.85,0.85);
+  touchPose.pitch=THREE.MathUtils.clamp(dy*1.1,-0.55,0.65);
+  touchExpr.jaw=clamp01(Math.max(0,dy)*1.8);
+  touchExpr.smile=clamp01(Math.abs(dx)*1.4);
+  touchExpr.brow=clamp01(Math.max(0,-dy)*1.6);
+});
+const endTouch=()=>{
+  if (!touchActive) return;
+  touchActive=false; touchStart=null;
+  touchPose={yaw:0,pitch:0}; touchExpr={jaw:0,smile:0,brow:0};
+  if (!demoOn && sourceMode==="none"){ for (const n of morphNames) target[n]=0; poseTarget={yaw:0,pitch:0,roll:0}; }
+};
+bottomPanel.addEventListener("pointerup", endTouch);
+bottomPanel.addEventListener("pointercancel", endTouch);
 
 /* ---------- Sources: video file / camera / demo ---------- */
 let sourceMode = "none", lastVideoTime = -1, demoOn = false, demoStart = 0;
@@ -601,6 +645,7 @@ function loop(now){
       }
     }catch(err){ console.warn(err); }
   }
+  if (touchActive) applyTouch();
   if (photoBase){
     updatePhotoTarget();
     for (let i=0;i<photoDisp.length;i++){
@@ -675,7 +720,7 @@ window.__faceApp = { get headReady(){return headReady;}, get landmarkerReady(){r
   startDemo:()=>{ if(!demoOn) $("demoBtn").click(); },
   setExpression:(o)=>{ for(const [k,v] of Object.entries(o)) setMorph(k,v); },
   applyPhoto:(f)=>applyPhoto(f), get photoApplied(){return !!photoImg;},
-  get photoTris(){return photoTris.length;} };
+  get photoTris(){return photoTris.length;}, get touchActive(){return touchActive;}, get pose(){return pose;} };
 </script>
 </body>
 </html>
